@@ -1,0 +1,65 @@
+name: Integration
+# Конвейер интеграции всего бэкенда ONI: проверяет не один сервис,
+# а account, auth и transaction вместе с PostgreSQL, Redis и Kafka.
+on: [workflow_dispatch, push]
+
+env:
+  # владелец репозиториев сервисов (по умолчанию — тот же, что у infra)
+  OWNER: ${{ github.repository_owner }}
+
+jobs:
+  unit:
+    name: unit (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [account, auth, transaction]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/${{ matrix.service }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  integration:
+    needs: unit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: infra
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/account
+          path: account
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/auth
+          path: auth
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OWNER }}/transaction
+          path: transaction
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: build images and start backend
+        working-directory: infra
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: integration tests
+        working-directory: infra
+        run: node --test "tests/*.test.mjs"
+      - name: logs on failure
+        if: failure()
+        working-directory: infra
+        run: docker compose logs --tail=200
+      - name: stop backend
+        if: always()
+        working-directory: infra
+        run: docker compose down -v
