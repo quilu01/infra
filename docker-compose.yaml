@@ -1,0 +1,154 @@
+# Весь бэкенд ONI: инфраструктура + три микросервиса.
+# Исходники сервисов лежат рядом: ../account, ../auth, ../transaction
+# (в CI их кладёт туда actions/checkout).
+name: oni
+
+x-node-healthcheck: &node-healthcheck
+  interval: 5s
+  timeout: 3s
+  retries: 40
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    command: -p 5433
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: my_secret_password
+    ports:
+      - "5433:5433"
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-p", "5433"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass password
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "password", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    environment:
+      REDIS_HOSTS: local:redis:6379:0:password
+    ports:
+      - "8081:8081"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.7.1
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+
+  kafka-broker:
+    image: confluentinc/cp-kafka:7.7.1
+    depends_on:
+      - zookeeper
+    ports:
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,HOST://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-broker:29092,HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    healthcheck:
+      test: ["CMD", "kafka-topics", "--bootstrap-server", "kafka-broker:29092", "--list"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  # Топики саги создаём заранее, чтобы консьюмеры сервисов не падали на старте.
+  kafka-init:
+    image: confluentinc/cp-kafka:7.7.1
+    depends_on:
+      kafka-broker:
+        condition: service_healthy
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        kafka-topics --bootstrap-server kafka-broker:29092 --create --if-not-exists --topic TransactionSaved &&
+        kafka-topics --bootstrap-server kafka-broker:29092 --create --if-not-exists --topic BalanceChanged
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: oni
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-broker:29092
+    depends_on:
+      kafka-broker:
+        condition: service_healthy
+
+  account_migration:
+    build:
+      context: ../account
+      dockerfile: Dockerfile.migration
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  transaction_migration:
+    build:
+      context: ../transaction
+      dockerfile: Dockerfile.migration
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  account:
+    build: ../account
+    ports:
+      - "9000:9000"
+    depends_on:
+      account_migration:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9000/api/account/docs"]
+      <<: *node-healthcheck
+
+  auth:
+    build: ../auth
+    ports:
+      - "9001:9001"
+    depends_on:
+      account:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9001/api/auth/docs"]
+      <<: *node-healthcheck
+
+  transaction:
+    build: ../transaction
+    ports:
+      - "9002:9002"
+    depends_on:
+      transaction_migration:
+        condition: service_completed_successfully
+      account:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9002/api/transaction/docs"]
+      <<: *node-healthcheck
