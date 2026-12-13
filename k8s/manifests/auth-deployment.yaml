@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kompose.cmd: C:\Users\User70\Documents\ChatGPT\лабы они\oni\tools\kompose.exe convert -f docker-compose.yaml --volumes configMap -o manifests
+    kompose.version: 1.39.0 (f90c0f540)
+  labels:
+    io.kompose.service: auth
+  name: auth
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      io.kompose.service: auth
+  template:
+    metadata:
+      annotations:
+        kompose.cmd: C:\Users\User70\Documents\ChatGPT\лабы они\oni\tools\kompose.exe convert -f docker-compose.yaml --volumes configMap -o manifests
+        kompose.version: 1.39.0 (f90c0f540)
+      labels:
+        io.kompose.service: auth
+    spec:
+      enableServiceLinks: false
+      containers:
+        - env:
+            - name: ACCOUNT_URL
+              value: http://account:9000
+            - name: HTTP_HOST
+              value: auth
+            - name: REDIS_HOST
+              value: redis
+          image: quilu/oni-auth:latest
+          name: auth
+          ports:
+            - containerPort: 9001
+              protocol: TCP
+      restartPolicy: Always

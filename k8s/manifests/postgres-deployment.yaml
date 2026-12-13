@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kompose.cmd: C:\Users\User70\Documents\ChatGPT\лабы они\oni\tools\kompose.exe convert -f docker-compose.yaml --volumes configMap -o manifests
+    kompose.version: 1.39.0 (f90c0f540)
+  labels:
+    io.kompose.service: postgres
+  name: postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      io.kompose.service: postgres
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      annotations:
+        kompose.cmd: C:\Users\User70\Documents\ChatGPT\лабы они\oni\tools\kompose.exe convert -f docker-compose.yaml --volumes configMap -o manifests
+        kompose.version: 1.39.0 (f90c0f540)
+      labels:
+        io.kompose.service: postgres
+    spec:
+      enableServiceLinks: false
+      containers:
+        - args:
+            - -p
+            - "5433"
+          env:
+            - name: POSTGRES_PASSWORD
+              value: my_secret_password
+            - name: POSTGRES_USER
+              value: postgres
+          image: postgres:16-alpine
+          name: postgres
+          ports:
+            - containerPort: 5433
+              protocol: TCP
+          volumeMounts:
+            - mountPath: /docker-entrypoint-initdb.d
+              name: postgres-cm0
+      restartPolicy: Always
+      volumes:
+        - configMap:
+            name: postgres-cm0
+          name: postgres-cm0

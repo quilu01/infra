@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kompose.cmd: C:\Users\User70\Documents\ChatGPT\лабы они\oni\tools\kompose.exe convert -f docker-compose.yaml --volumes configMap -o manifests
+    kompose.version: 1.39.0 (f90c0f540)
+  labels:
+    io.kompose.service: transaction
+  name: transaction
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      io.kompose.service: transaction
+  template:
+    metadata:
+      annotations:
+        kompose.cmd: C:\Users\User70\Documents\ChatGPT\лабы они\oni\tools\kompose.exe convert -f docker-compose.yaml --volumes configMap -o manifests
+        kompose.version: 1.39.0 (f90c0f540)
+      labels:
+        io.kompose.service: transaction
+    spec:
+      enableServiceLinks: false
+      containers:
+        - env:
+            - name: DB_HOST
+              value: postgres
+            - name: DB_PORT
+              value: "5433"
+            - name: HTTP_HOST
+              value: transaction
+            - name: KAFKA_CLIENT_BROKERS
+              value: kafka-broker:29092
+          image: quilu/oni-transaction:latest
+          name: transaction
+          ports:
+            - containerPort: 9002
+              protocol: TCP
+      restartPolicy: Always

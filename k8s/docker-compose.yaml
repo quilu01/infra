@@ -1,0 +1,94 @@
+# Compose-файл для перевода в Kubernetes через kompose (глава 5).
+# Отличия от ../docker-compose.yaml: образы берутся из Docker Hub, переменные окружения
+# заданы прямо здесь, миграции выполняют отдельные поды *-migration (restart: on-failure,
+# kompose делает из них Pod, который перезапускается, пока PostgreSQL не поднимется).
+# Конвертация: bash convert.sh
+services:
+  postgres:
+    image: postgres:16-alpine
+    command: ["-p", "5433"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: my_secret_password
+    ports:
+      - "5433:5433"
+    volumes:
+      - ./init:/docker-entrypoint-initdb.d
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "password"]
+    ports:
+      - "6379:6379"
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.7.1
+    environment:
+      ZOOKEEPER_CLIENT_PORT: "2181"
+    ports:
+      - "2181:2181"
+
+  kafka-broker:
+    image: confluentinc/cp-kafka:7.7.1
+    environment:
+      KAFKA_BROKER_ID: "1"
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-broker:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+    ports:
+      - "29092:29092"
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    environment:
+      KAFKA_CLUSTERS_0_NAME: oni
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-broker:29092
+    ports:
+      - "8080:8080"
+
+  account:
+    image: quilu/oni-account:latest
+    environment:
+      HTTP_HOST: account
+      DB_HOST: postgres
+      DB_PORT: "5433"
+      REDIS_HOST: redis
+      KAFKA_CLIENT_BROKERS: kafka-broker:29092
+    ports:
+      - "9000:9000"
+
+  auth:
+    image: quilu/oni-auth:latest
+    environment:
+      HTTP_HOST: auth
+      ACCOUNT_URL: http://account:9000
+      REDIS_HOST: redis
+    ports:
+      - "9001:9001"
+
+  transaction:
+    image: quilu/oni-transaction:latest
+    environment:
+      HTTP_HOST: transaction
+      DB_HOST: postgres
+      DB_PORT: "5433"
+      KAFKA_CLIENT_BROKERS: kafka-broker:29092
+    ports:
+      - "9002:9002"
+
+  account-migration:
+    image: quilu/oni-account-migration:latest
+    restart: on-failure
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5433"
+
+  transaction-migration:
+    image: quilu/oni-transaction-migration:latest
+    restart: on-failure
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5433"

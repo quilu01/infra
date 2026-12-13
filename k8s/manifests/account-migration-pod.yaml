@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    kompose.cmd: C:\Users\User70\Documents\ChatGPT\лабы они\oni\tools\kompose.exe convert -f docker-compose.yaml --volumes configMap -o manifests
+    kompose.version: 1.39.0 (f90c0f540)
+  labels:
+    io.kompose.service: account-migration
+  name: account-migration
+spec:
+  containers:
+    - env:
+        - name: DB_HOST
+          value: postgres
+        - name: DB_PORT
+          value: "5433"
+      image: quilu/oni-account-migration:latest
+      name: account-migration
+  restartPolicy: OnFailure
