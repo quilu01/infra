@@ -112,6 +112,8 @@ services:
 
   account:
     build: ../account
+    environment:
+      HTTP_HOST: localhost  # адрес в Swagger, чтобы «Try it out» работал из браузера
     ports:
       - "9000:9000"
     depends_on:
@@ -127,6 +129,8 @@ services:
 
   auth:
     build: ../auth
+    environment:
+      HTTP_HOST: localhost  # адрес в Swagger, чтобы «Try it out» работал из браузера
     ports:
       - "9001:9001"
     depends_on:
@@ -140,6 +144,8 @@ services:
 
   transaction:
     build: ../transaction
+    environment:
+      HTTP_HOST: localhost  # адрес в Swagger, чтобы «Try it out» работал из браузера
     ports:
       - "9002:9002"
     depends_on:
